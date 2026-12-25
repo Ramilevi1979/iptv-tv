@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>טלוויזיה — ישראל וצרפת</title>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+<script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0b1020;color:#fff;font-family:Arial,sans-serif}
+header{padding:22px 32px 10px;display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+h1{margin:0;font-size:34px}
+.tabs{display:flex;gap:10px}
+button{font-family:inherit;cursor:pointer}
+.tab{background:#1b2440;color:#fff;border:2px solid transparent;border-radius:999px;padding:10px 22px;font-size:19px}
+.tab.on{background:#2f6fed}
+.tab:focus,.card:focus{outline:4px solid #ffd166;outline-offset:2px}
+#search{background:#1b2440;border:2px solid #33406b;color:#fff;border-radius:999px;padding:11px 20px;font-size:18px;min-width:240px}
+#status{padding:4px 32px;color:#aebadd;font-size:17px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px;padding:18px 32px 40px}
+.card{background:#151d36;border:2px solid #26325c;border-radius:18px;padding:18px 14px;text-align:center;color:#fff;min-height:168px}
+.card img{width:92px;height:64px;object-fit:contain;background:#fff;border-radius:12px;padding:6px}
+.card .noimg{width:92px;height:64px;margin:auto;display:flex;align-items:center;justify-content:center;font-size:36px;background:#26325c;border-radius:12px}
+.card .name{margin-top:12px;font-size:19px;font-weight:bold;line-height:1.25}
+.card .grp{color:#93a4d4;font-size:15px;margin-top:4px}
+.card .fav{color:#ffd166;font-size:18px}
+#player{position:fixed;inset:0;background:#000;display:none;z-index:10}
+#player video{width:100%;height:100%}
+#now{position:absolute;top:0;right:0;left:0;padding:20px 30px;background:linear-gradient(rgba(0,0,0,.75),transparent);font-size:28px;font-weight:bold}
+#err{position:absolute;bottom:36px;right:0;left:0;text-align:center;font-size:22px;color:#ffd166}
+.hint{padding:0 32px 26px;color:#7f8fbe;font-size:16px}
+</style>
+</head>
+<body>
+<header>
+  <h1>📺 טלוויזיה</h1>
+  <div class="tabs">
+    <button class="tab on" data-src="il">🇮🇱 ישראל</button>
+    <button class="tab" data-src="fr">🇫🇷 צרפת</button>
+    <button class="tab" data-src="fav">⭐ מועדפים</button>
+  </div>
+  <input id="search" type="text" placeholder="חיפוש ערוץ…">
+  <button class="tab" id="castBtn" style="display:none">📡 שידור למסך</button>
+  <button class="tab" id="airBtn" style="display:none">📱 AirPlay</button>
+</header>
+<div id="status">טוען ערוצים…</div>
+<div class="grid" id="grid"></div>
+<div class="hint">ניווט בחצים בשלט · Enter לצפייה · חזרה/Back ליציאה · F למועדפים · מהאייפון: פתחו ערוץ ובחרו AirPlay לטלוויזיה</div>
+<div id="player"><video id="video" autoplay playsinline x-webkit-airplay="allow" webkit-playsinline></video><div id="now"></div><div id="err"></div></div>
+<script>
+var SOURCES={il:'https://iptv-org.github.io/iptv/countries/il.m3u',fr:'https://iptv-org.github.io/iptv/countries/fr.m3u'};
+var channels={il:[],fr:[]},current='il',hls=null,playing=null;
+var favs=[];try{favs=JSON.parse(localStorage.getItem('iptv_favs')||'[]');}catch(e){}
+function parseM3U(text,src){
+  var out=[],lines=text.split(/\r?\n/),cur=null;
+  for(var i=0;i<lines.length;i++){
+    var line=lines[i].trim();
+    if(line.indexOf('#EXTINF')===0){
+      var name=line.substring(line.lastIndexOf(',')+1).trim();
+      var logo=(line.match(/tvg-logo="([^"]*)"/)||[])[1]||'';
+      var grp=(line.match(/group-title="([^"]*)"/)||[])[1]||'';
+      cur={name:name,logo:logo,grp:grp.split(';')[0],src:src,url:''};
+    }else if(cur&&line&&line[0]!=='#'){
+      cur.url=line;out.push(cur);cur=null;
+    }
+  }
+  return out;
+}
+function load(src){
+  return fetch(SOURCES[src]).then(function(r){return r.text();}).then(function(t){channels[src]=parseM3U(t,src);});
+}
+function list(){
+  var q=document.getElementById('search').value.trim().toLowerCase();
+  var all=current==='fav'?channels.il.concat(channels.fr).filter(function(c){return favs.indexOf(c.url)>-1;}):channels[current];
+  return all.filter(function(c){return !q||c.name.toLowerCase().indexOf(q)>-1;});
+}
+function render(){
+  var items=list(),grid=document.getElementById('grid');grid.innerHTML='';
+  document.getElementById('status').textContent=items.length+' ערוצים';
+  items.forEach(function(c){
+    var b=document.createElement('button');b.className='card';b.dataset.url=c.url;
+    var img=c.logo?'<img src="'+c.logo+'" onerror="this.outerHTML=\'<div class=noimg>📺</div>\'">':'<div class="noimg">📺</div>';
+    b.innerHTML=img+'<div class="name">'+c.name.replace(/</g,'&lt;')+(favs.indexOf(c.url)>-1?' <span class="fav">★</span>':'')+'</div><div class="grp">'+c.grp+'</div>';
+    b.onclick=function(){play(c);};
+    grid.appendChild(b);
+  });
+  var first=grid.querySelector('.card');if(first)first.focus();
+}
+function play(c){
+  playing=c;
+  var p=document.getElementById('player'),v=document.getElementById('video');
+  p.style.display='block';
+  document.getElementById('now').textContent=(c.src==='il'?'🇮🇱 ':'🇫🇷 ')+c.name;
+  document.getElementById('err').textContent='';
+  if(hls){hls.destroy();hls=null;}
+  v.onerror=function(){document.getElementById('err').textContent='הערוץ לא נטען — ייתכן שהוא חסום או לא זמין. Back לחזרה.';};
+  if(window.Hls&&Hls.isSupported()&&/\.m3u8/.test(c.url)){
+    hls=new Hls();hls.loadSource(c.url);hls.attachMedia(v);
+    hls.on(Hls.Events.MANIFEST_PARSED,function(){v.play();});
+    hls.on(Hls.Events.ERROR,function(e,d){if(d.fatal)document.getElementById('err').textContent='הערוץ לא נטען — ייתכן שהוא חסום גיאוגרפית או לא זמין. Back לחזרה.';});
+  }else{
+    v.src=c.url;v.play();
+  }
+  if(p.requestFullscreen)p.requestFullscreen().catch(function(){});
+}
+function stop(){
+  var p=document.getElementById('player'),v=document.getElementById('video');
+  if(hls){hls.destroy();hls=null;}
+  v.pause();v.removeAttribute('src');v.load();
+  p.style.display='none';playing=null;
+  if(document.fullscreenElement)document.exitFullscreen().catch(function(){});
+  render();
+}
+document.querySelectorAll('.tab').forEach(function(t){
+  t.onclick=function(){
+    document.querySelectorAll('.tab').forEach(function(x){x.classList.remove('on');});
+    t.classList.add('on');current=t.dataset.src;render();
+  };
+});
+document.getElementById('search').addEventListener('input',render);
+document.addEventListener('keydown',function(e){
+  var p=document.getElementById('player');
+  if(p.style.display==='block'){
+    if(e.key==='Escape'||e.keyCode===10009||e.keyCode===461){stop();}
+    return;
+  }
+  if(e.key==='f'||e.key==='F'){
+    var el=document.activeElement;
+    if(el&&el.dataset&&el.dataset.url){
+      var i=favs.indexOf(el.dataset.url);
+      if(i>-1)favs.splice(i,1);else favs.push(el.dataset.url);
+      try{localStorage.setItem('iptv_favs',JSON.stringify(favs));}catch(err){}
+      render();
+    }
+  }
+  // D-pad grid navigation
+  var cards=[].slice.call(document.querySelectorAll('.card'));
+  var idx=cards.indexOf(document.activeElement);
+  if(idx<0)return;
+  var cols=Math.max(1,Math.round(document.getElementById('grid').offsetWidth/226));
+  var next=null;
+  if(e.key==='ArrowRight')next=idx-1;
+  if(e.key==='ArrowLeft')next=idx+1;
+  if(e.key==='ArrowDown')next=idx+cols;
+  if(e.key==='ArrowUp')next=idx-cols;
+  if(next!==null&&cards[next]){cards[next].focus();cards[next].scrollIntoView({block:'center'});e.preventDefault();}
+});
+
+/* ---- Chromecast (Chrome/Android) ---- */
+window.__onGCastApiAvailable=function(ok){
+  if(!ok||!window.cast)return;
+  cast.framework.CastContext.getInstance().setOptions({
+    receiverApplicationId:chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID,
+    autoJoinPolicy:chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED});
+  document.getElementById('castBtn').style.display='';
+};
+document.getElementById('castBtn').onclick=function(){
+  var ctx=cast.framework.CastContext.getInstance();
+  var session=ctx.getCurrentSession();
+  var start=function(s){
+    if(!playing){document.getElementById('status').textContent='בחרו ערוץ קודם, ואז לחצו שידור למסך.';return;}
+    var info=new chrome.cast.media.MediaInfo(playing.url,'application/x-mpegurl');
+    info.metadata=new chrome.cast.media.GenericMediaMetadata();
+    info.metadata.title=playing.name;
+    if(playing.logo)info.metadata.images=[new chrome.cast.Image(playing.logo)];
+    var req=new chrome.cast.media.LoadRequest(info);
+    req.autoplay=true;req.streamType=chrome.cast.media.StreamType.LIVE;
+    s.loadMedia(req).catch(function(){document.getElementById('status').textContent='השידור למסך נכשל — הערוץ אולי חסום.';});
+  };
+  if(session)start(session);
+  else ctx.requestSession().then(function(){start(ctx.getCurrentSession());}).catch(function(){});
+};
+/* ---- AirPlay (iPhone/iPad Safari) ---- */
+(function(){
+  var v=document.getElementById('video');
+  if(window.WebKitPlaybackTargetAvailabilityEvent){
+    v.addEventListener('webkitplaybacktargetavailabilitychanged',function(e){
+      document.getElementById('airBtn').style.display=e.availability==='available'?'':'none';
+    });
+  }
+  document.getElementById('airBtn').onclick=function(){
+    if(v.webkitShowPlaybackTargetPicker)v.webkitShowPlaybackTargetPicker();
+  };
+})();
+
+Promise.all([load('il'),load('fr')]).then(render).catch(function(){
+  document.getElementById('status').textContent='שגיאה בטעינת הערוצים — בדקו חיבור לאינטרנט ורעננו.';
+});
+</script>
+</body>
+</html>
