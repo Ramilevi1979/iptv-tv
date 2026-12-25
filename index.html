@@ -32,6 +32,10 @@ button{font-family:inherit;cursor:pointer}
 .grid{direction:ltr}
 #castBar{position:absolute;bottom:84px;right:0;left:0;display:flex;gap:12px;justify-content:center}
 #castBar button{background:rgba(20,28,55,.92);color:#fff;border:2px solid #ffd166;border-radius:999px;padding:14px 28px;font-size:20px}
+#controls{position:absolute;bottom:150px;right:0;left:0;display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:0 12px}
+#controls button{background:rgba(20,28,55,.92);color:#fff;border:2px solid #44579c;border-radius:999px;padding:12px 20px;font-size:19px}
+#backBtn{position:absolute;top:16px;left:16px;z-index:2;background:rgba(20,28,55,.92);color:#fff;border:2px solid #ffd166;border-radius:999px;padding:12px 22px;font-size:19px}
+@media(max-width:700px){#controls{bottom:170px}#controls button{padding:10px 14px;font-size:16px}#castBar button{padding:12px 18px;font-size:17px}}
 @media(max-width:700px){
  header{padding:16px 14px 6px;gap:10px}
  h1{font-size:26px;width:100%}
@@ -64,7 +68,17 @@ button{font-family:inherit;cursor:pointer}
 <div id="status">טוען ערוצים…</div>
 <div class="grid" id="grid"></div>
 <div class="hint">ניווט בחצים בשלט · Enter לצפייה · חזרה/Back ליציאה · F למועדפים · מהאייפון: פתחו ערוץ ובחרו AirPlay לטלוויזיה</div>
-<div id="player"><video id="video" autoplay playsinline x-webkit-airplay="allow" webkit-playsinline></video><div id="now"></div><div id="err"></div><div id="castBar"><button id="airBtn2" style="display:none">📱 שידור לטלוויזיה (AirPlay)</button><button id="castBtn2" style="display:none">📡 שידור למסך (Chromecast)</button></div></div>
+<div id="player"><video id="video" autoplay playsinline controls x-webkit-airplay="allow" webkit-playsinline></video>
+<button id="backBtn">⌂ חזרה לערוצים</button><div id="now"></div>
+<div id="controls">
+<button id="prevBtn">⏮ ערוץ קודם</button>
+<button id="playBtn">⏸ השהה</button>
+<button id="muteBtn">🔇 השתק</button>
+<button id="volDown">🔉</button>
+<button id="volUp">🔊</button>
+<button id="favBtn">⭐ מועדף</button>
+<button id="nextBtn">ערוץ הבא ⏭</button>
+</div><div id="err"></div><div id="castBar"><button id="airBtn2" style="display:none">📱 שידור לטלוויזיה (AirPlay)</button><button id="castBtn2" style="display:none">📡 שידור למסך / Android Box</button><button id="extBtn" style="display:none">▶ פתח בנגן חיצוני</button></div></div>
 <script>
 var SOURCES={il:'https://iptv-org.github.io/iptv/countries/il.m3u',fr:'https://iptv-org.github.io/iptv/countries/fr.m3u'};
 var channels={il:[],fr:[]},current='il',hls=null,playing=null;
@@ -109,7 +123,7 @@ function play(c){
   var p=document.getElementById('player'),v=document.getElementById('video');
   p.style.display='block';
   document.getElementById('now').textContent=(c.src==='il'?'🇮🇱 ':'🇫🇷 ')+c.name;
-  document.getElementById('err').textContent='';
+  document.getElementById('err').textContent='';document.getElementById('favBtn').textContent=favs.indexOf(c.url)>-1?'★ במועדפים':'⭐ מועדף';document.getElementById('playBtn').textContent='⏸ השהה';
   if(hls){hls.destroy();hls=null;}
   v.onerror=function(){document.getElementById('err').textContent='הערוץ לא נטען — ייתכן שהוא חסום או לא זמין. Back לחזרה.';};
   if(window.Hls&&Hls.isSupported()&&/\.m3u8/.test(c.url)){
@@ -201,6 +215,43 @@ document.getElementById('castBtn2').onclick=castClick;
   document.getElementById('airBtn').onclick=airClick;
   document.getElementById('airBtn2').onclick=airClick;
 })();
+
+
+/* ---- player controls ---- */
+var vid=document.getElementById('video');
+document.getElementById('backBtn').onclick=stop;
+document.getElementById('playBtn').onclick=function(){
+  if(vid.paused){vid.play();this.textContent='⏸ השהה';}
+  else{vid.pause();this.textContent='▶ נגן';}
+};
+document.getElementById('muteBtn').onclick=function(){
+  vid.muted=!vid.muted;this.textContent=vid.muted?'🔊 בטל השתקה':'🔇 השתק';
+};
+document.getElementById('volUp').onclick=function(){vid.volume=Math.min(1,vid.volume+0.1);vid.muted=false;};
+document.getElementById('volDown').onclick=function(){vid.volume=Math.max(0,vid.volume-0.1);};
+function stepChannel(d){
+  var items=list();if(!playing||!items.length)return;
+  var i=items.findIndex(function(c){return c.url===playing.url;});
+  var n=items[(i+d+items.length)%items.length];play(n);
+}
+document.getElementById('nextBtn').onclick=function(){stepChannel(1);};
+document.getElementById('prevBtn').onclick=function(){stepChannel(-1);};
+document.getElementById('favBtn').onclick=function(){
+  if(!playing)return;
+  var i=favs.indexOf(playing.url);
+  if(i>-1)favs.splice(i,1);else favs.push(playing.url);
+  try{localStorage.setItem('iptv_favs',JSON.stringify(favs));}catch(e){}
+  this.textContent=favs.indexOf(playing.url)>-1?'★ במועדפים':'⭐ מועדף';
+};
+/* ---- Android: external player (VLC / MX Player) + Android Box casting ---- */
+if(/Android/i.test(navigator.userAgent)){
+  document.getElementById('extBtn').style.display='';
+}
+document.getElementById('extBtn').onclick=function(){
+  if(!playing)return;
+  var u=playing.url.replace(/^https?:\/\//,'');
+  location.href='intent://'+u+'#Intent;scheme='+(playing.url.indexOf('https')===0?'https':'http')+';type=video/*;end';
+};
 
 Promise.all([load('il'),load('fr')]).then(render).catch(function(){
   document.getElementById('status').textContent='שגיאה בטעינת הערוצים — בדקו חיבור לאינטרנט ורעננו.';
