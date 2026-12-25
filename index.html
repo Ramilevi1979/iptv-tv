@@ -29,6 +29,24 @@ button{font-family:inherit;cursor:pointer}
 #now{position:absolute;top:0;right:0;left:0;padding:20px 30px;background:linear-gradient(rgba(0,0,0,.75),transparent);font-size:28px;font-weight:bold}
 #err{position:absolute;bottom:36px;right:0;left:0;text-align:center;font-size:22px;color:#ffd166}
 .hint{padding:0 32px 26px;color:#7f8fbe;font-size:16px}
+.grid{direction:ltr}
+#castBar{position:absolute;bottom:84px;right:0;left:0;display:flex;gap:12px;justify-content:center}
+#castBar button{background:rgba(20,28,55,.92);color:#fff;border:2px solid #ffd166;border-radius:999px;padding:14px 28px;font-size:20px}
+@media(max-width:700px){
+ header{padding:16px 14px 6px;gap:10px}
+ h1{font-size:26px;width:100%}
+ .tabs{flex-wrap:wrap}
+ .tab{padding:9px 16px;font-size:17px}
+ #search{flex:1;min-width:150px;font-size:17px}
+ #status{padding:4px 14px}
+ .grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;padding:12px 14px 30px}
+ .card{min-height:128px;padding:12px 6px;border-radius:14px}
+ .card img,.card .noimg{width:64px;height:46px}
+ .card .name{font-size:15px;margin-top:8px}
+ .card .grp{font-size:12px}
+ .hint{padding:0 14px 20px;font-size:14px}
+ #now{font-size:21px;padding:14px 18px}
+}
 </style>
 </head>
 <body>
@@ -46,7 +64,7 @@ button{font-family:inherit;cursor:pointer}
 <div id="status">טוען ערוצים…</div>
 <div class="grid" id="grid"></div>
 <div class="hint">ניווט בחצים בשלט · Enter לצפייה · חזרה/Back ליציאה · F למועדפים · מהאייפון: פתחו ערוץ ובחרו AirPlay לטלוויזיה</div>
-<div id="player"><video id="video" autoplay playsinline x-webkit-airplay="allow" webkit-playsinline></video><div id="now"></div><div id="err"></div></div>
+<div id="player"><video id="video" autoplay playsinline x-webkit-airplay="allow" webkit-playsinline></video><div id="now"></div><div id="err"></div><div id="castBar"><button id="airBtn2" style="display:none">📱 שידור לטלוויזיה (AirPlay)</button><button id="castBtn2" style="display:none">📡 שידור למסך (Chromecast)</button></div></div>
 <script>
 var SOURCES={il:'https://iptv-org.github.io/iptv/countries/il.m3u',fr:'https://iptv-org.github.io/iptv/countries/fr.m3u'};
 var channels={il:[],fr:[]},current='il',hls=null,playing=null;
@@ -152,9 +170,9 @@ window.__onGCastApiAvailable=function(ok){
   cast.framework.CastContext.getInstance().setOptions({
     receiverApplicationId:chrome.cast.media.DEFAULT_MEDIA_RECEIVER_APP_ID,
     autoJoinPolicy:chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED});
-  document.getElementById('castBtn').style.display='';
+  document.getElementById('castBtn').style.display='';document.getElementById('castBtn2').style.display='';
 };
-document.getElementById('castBtn').onclick=function(){
+var castClick=function(){
   var ctx=cast.framework.CastContext.getInstance();
   var session=ctx.getCurrentSession();
   var start=function(s){
@@ -170,17 +188,18 @@ document.getElementById('castBtn').onclick=function(){
   if(session)start(session);
   else ctx.requestSession().then(function(){start(ctx.getCurrentSession());}).catch(function(){});
 };
+document.getElementById('castBtn').onclick=castClick;
+document.getElementById('castBtn2').onclick=castClick;
 /* ---- AirPlay (iPhone/iPad Safari) ---- */
 (function(){
   var v=document.getElementById('video');
-  if(window.WebKitPlaybackTargetAvailabilityEvent){
-    v.addEventListener('webkitplaybacktargetavailabilitychanged',function(e){
-      document.getElementById('airBtn').style.display=e.availability==='available'?'':'none';
-    });
+  if(v.webkitShowPlaybackTargetPicker){
+    document.getElementById('airBtn').style.display='';
+    document.getElementById('airBtn2').style.display='';
   }
-  document.getElementById('airBtn').onclick=function(){
-    if(v.webkitShowPlaybackTargetPicker)v.webkitShowPlaybackTargetPicker();
-  };
+  var airClick=function(){if(v.webkitShowPlaybackTargetPicker)v.webkitShowPlaybackTargetPicker();};
+  document.getElementById('airBtn').onclick=airClick;
+  document.getElementById('airBtn2').onclick=airClick;
 })();
 
 Promise.all([load('il'),load('fr')]).then(render).catch(function(){
